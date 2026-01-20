@@ -1,0 +1,125 @@
+#!/bin/bash
+
+set -eu
+
+LOGFILE="$(mktemp -p "$PWD")"
+echo "Logging at $LOGFILE ..."
+
+# Write bash trace to log file.
+exec 69> "$LOGFILE"
+BASH_XTRACEFD=69
+set -x
+
+export DEBIAN_FRONTEND=noninteractive
+
+log() {
+  $@ >> "$LOGFILE"
+}
+
+run_as_root() {
+  local run_pref
+  run_pref="sudo"
+  if [[ "$USER" == "root" ]]; then
+    run_pref=""
+  fi
+  $run_pref $@
+}
+
+update_packages() {
+  echo -n "Updating packages... "
+
+  log run_as_root apt-get update
+  log run_as_root apt-get autoremove -y
+
+  echo "DONE"
+}
+
+check_version() {
+  local current minimal
+  current="$1"
+  minimal="$2"
+  latest="$(echo -e "$current\n$minimal" | sort -Vr | head -1)"
+  ([ "$latest" == "$current" ] && echo "OK") \
+    || (echo -e "OUTDATED (Current: $current, Available: >$minimal)" && false)
+}
+
+check_gcc() {
+  local version cmd="gcc"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | grep -Po "\d+\.\d+\.\d+$")"
+  check_version "$version" "11.4.0"
+}
+
+check_gpp() {
+  local version cmd="g++"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | grep -Po "\d+\.\d+\.\d+$")"
+  check_version "$version" "12.3.0"
+}
+
+check_java() {
+  local version cmd="java"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | head -1 | grep -Po "\d+\.\d+\.\d+")"
+  check_version "$version" "17.0.17"
+}
+
+check_python() {
+  local version cmd="python3"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | grep -Po "\d+\.\d+\.\d+$")"
+  check_version "$version" "3.10.12"
+}
+
+check_nano() {
+  local version cmd="nano"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | head -1 | grep -Po "\d+\.\d+$")"
+  check_version "$version" "6.2"
+}
+
+check_gedit() {
+  local version cmd="gedit"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | grep -Po "\d+\.\d+$")"
+  check_version "$version" "41.0"
+}
+
+check_chrome() {
+  local version cmd="google-chrome"
+  echo -n "Checking $cmd ($(which $cmd))... "
+  version="$($cmd --version | grep -Po "\d+\.\d+\.\d+\.\d+")"
+  # Just checking it exists and returns a valid version format
+  if [ -n "$version" ]; then
+    echo "OK ($version)"
+  else
+    echo "FAILED" && false
+  fi
+}
+
+check_packages() {
+  check_gcc
+  check_gpp
+  check_java
+  check_python
+  check_nano
+  check_gedit
+  check_chrome
+}
+
+enable_ssh() {
+  echo -n "Starting ssh... "
+
+  sudo systemctl enable ssh
+  sudo systemctl start ssh
+
+  sudo ufw enable
+  sudo ufw allow ssh
+
+  echo "DONE"
+}
+
+update_packages
+check_packages
+
+enable_ssh
