@@ -10,6 +10,10 @@ add_repo.sh
 
 trim.sh
 
+# === Switch Desktop Environment ===
+
+switch_to_lightweight.sh
+
 # === Install packages ===
 
 # --- Browsers ---
